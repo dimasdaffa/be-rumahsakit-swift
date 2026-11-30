@@ -52,6 +52,8 @@ struct DoctorController: RouteCollection {
             )
         
         admin.group(":id") { doctor in
+            doctor.get("admin", use: adminDetail)
+                .openAPI(summary: "Get doctor details for editing (Admin only)")
             doctor.put(use: update)
                 .openAPI(
                     summary: "Update doctor (Admin only)",
@@ -215,95 +217,94 @@ struct DoctorController: RouteCollection {
         return .noContent
     }
 
-    // POST /api/doctors (Admin Only)
+    @Sendable
+    func adminDetail(req: Request) async throws -> DoctorAdminDetail {
+        let id = try req.parameters.require("id", as: UUID.self)
+        guard let doctor = try await Doctor.find(id, on: req.db) else { throw Abort(.notFound) }
+        return DoctorAdminDetail(profile: DoctorPublicResponse(doctor), email: doctor.email,
+                                 phone: doctor.phone, joinDate: doctor.joinDate)
+    }
+
     @Sendable
     func create(req: Request) async throws -> Doctor {
-        let input = try req.content.decode(CreateDoctorInput.self) // Uses DTO from separate file
-        
-        if let _ = try await User.query(on: req.db).filter(\.$email == input.email).first() {
+        let input = try req.content.decode(CreateDoctorInput.self)
+        let passwordHash = try Bcrypt.hash(input.password ?? "password123")
+        do {
+            return try await req.db.transaction { db in
+                let user = User(name: input.name, email: input.email, passwordHash: passwordHash, role: .doctor)
+                user.phone = input.phone
+                try await user.save(on: db)
+
+                let doctor = Doctor(
+                    userId: try user.requireID(), name: input.name, email: input.email, phone: input.phone,
+                    specialty: input.specialty, status: input.status, license: input.license,
+                    experience: input.experience, education: input.education, bio: input.bio,
+                    joinDate: input.joinDate, totalPatients: input.totalPatients, rating: input.rating
+                )
+                doctor.avatarURL = input.avatarURL
+                doctor.reviewCount = input.reviewCount
+                doctor.practice = input.practice
+                try await doctor.save(on: db)
+                return doctor
+            }
+        } catch let error as any DatabaseError where error.isConstraintFailure {
             throw Abort(.conflict, reason: "Email already registered as a User")
         }
-
-        let password = input.password ?? "password123"
-        let passwordHash = try Bcrypt.hash(password)
-        
-        let newUser = User(
-            name: input.name,
-            email: input.email,
-            passwordHash: passwordHash,
-            role: .doctor
-        )
-        newUser.phone = input.phone
-        try await newUser.save(on: req.db)
-        
-        let doctor = Doctor(
-            userId: newUser.id!,
-            name: input.name,
-            email: input.email,
-            phone: input.phone,
-            specialty: input.specialty,
-            status: input.status,
-            license: input.license,
-            experience: input.experience,
-            education: input.education,
-            bio: input.bio,
-            joinDate: input.joinDate,
-            totalPatients: input.totalPatients,
-            rating: input.rating
-        )
-        
-        doctor.avatarURL = input.avatarURL
-        doctor.reviewCount = input.reviewCount
-        doctor.practice = input.practice
-        try await doctor.save(on: req.db)
-        return doctor
     }
 
-    // PUT /api/doctors/:id
     @Sendable
     func update(req: Request) async throws -> Doctor {
-        guard let doctor = try await Doctor.find(req.parameters.get("id"), on: req.db) else {
-            throw Abort(.notFound)
-        }
-        
+        let id = try req.parameters.require("id", as: UUID.self)
         let input = try req.content.decode(CreateDoctorInput.self)
-        
-        doctor.name = input.name
-        doctor.email = input.email
-        doctor.phone = input.phone
-        doctor.specialty = input.specialty
-        doctor.status = input.status
-        doctor.license = input.license
-        doctor.experience = input.experience
-        doctor.education = input.education
-        doctor.bio = input.bio
-        doctor.joinDate = input.joinDate
-        doctor.totalPatients = input.totalPatients
-        doctor.rating = input.rating
-        if let avatarURL = input.avatarURL { doctor.avatarURL = avatarURL }
-        if let reviewCount = input.reviewCount { doctor.reviewCount = reviewCount }
-        if let practice = input.practice { doctor.practice = practice }
-        
-        try await doctor.save(on: req.db)
-        
-        if let user = try await User.find(doctor.$user.id, on: req.db) {
-            user.email = input.email
-            user.name = input.name
-            user.phone = input.phone
-            try await user.save(on: req.db)
+        do {
+            return try await req.db.transaction { db in
+                try await BookingSlots.lockDoctor(id, on: db)
+                guard let doctor = try await Doctor.find(id, on: db) else { throw Abort(.notFound) }
+
+                doctor.name = input.name
+                doctor.email = input.email
+                doctor.phone = input.phone
+                doctor.specialty = input.specialty
+                doctor.status = input.status
+                doctor.license = input.license
+                doctor.experience = input.experience
+                doctor.education = input.education
+                doctor.bio = input.bio
+                doctor.joinDate = input.joinDate
+                doctor.totalPatients = input.totalPatients
+                doctor.rating = input.rating
+                if let avatarURL = input.avatarURL { doctor.avatarURL = avatarURL.isEmpty ? nil : avatarURL }
+                if let reviewCount = input.reviewCount { doctor.reviewCount = reviewCount }
+                if let practice = input.practice { doctor.practice = practice }
+
+                let user = try await doctor.$user.get(on: db)
+                user.email = input.email
+                user.name = input.name
+                user.phone = input.phone
+                try await user.save(on: db)
+                try await doctor.save(on: db)
+                return doctor
+            }
+        } catch let error as any DatabaseError where error.isConstraintFailure {
+            throw Abort(.conflict, reason: "Email already registered as a User")
         }
-        
-        return doctor
     }
 
-    // DELETE /api/doctors/:id
     @Sendable
     func delete(req: Request) async throws -> HTTPStatus {
-        guard let doctor = try await Doctor.find(req.parameters.get("id"), on: req.db) else {
-            throw Abort(.notFound)
+        let id = try req.parameters.require("id", as: UUID.self)
+        return try await req.db.transaction { db in
+            try await BookingSlots.lockDoctor(id, on: db)
+            guard let doctor = try await Doctor.find(id, on: db) else { throw Abort(.notFound) }
+            let visits = try await Appointment.query(on: db).filter(\.$doctor.$id == id).count()
+            let schedules = try await Schedule.query(on: db).filter(\.$doctor.$id == id).count()
+            let notes = try await ClinicalNote.query(on: db).filter(\.$doctor.$id == id).count()
+            guard visits == 0, schedules == 0, notes == 0 else {
+                throw Abort(.conflict, reason: "Doctor has linked appointments, schedules, or clinical notes")
+            }
+            try await doctor.delete(on: db)
+            return .noContent
         }
-        try await doctor.delete(on: req.db)
-        return .noContent
     }
 
     // MARK: - New Handlers

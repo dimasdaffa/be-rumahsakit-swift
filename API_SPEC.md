@@ -62,9 +62,10 @@
 | `GET /api/doctors` | ✅ **Done** | Auth User (Safe DTO) |
 | `GET /api/doctors/me` | ✅ **Done** | Doctor |
 | `PUT /api/doctors/me` | ✅ **Done** | Doctor |
+| `GET /api/doctors/:id/admin` | ✅ **Done** | Admin (profile and editable contact details) |
 | `POST /api/doctors` | ✅ **Done** | Admin |
 | `PUT /api/doctors/:id` | ✅ **Done** | Admin |
-| `DELETE /api/doctors/:id` | ✅ **Done** | Admin |
+| `DELETE /api/doctors/:id` | ✅ **Done** | Admin (profile only). Returns `409` when appointments, schedules, or clinical notes still reference the doctor. |
 
 ### 5. Medical Records
 

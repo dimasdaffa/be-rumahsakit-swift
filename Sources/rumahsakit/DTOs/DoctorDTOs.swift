@@ -60,6 +60,13 @@ struct DoctorPublicResponse: Content {
     }
 }
 
+struct DoctorAdminDetail: Content {
+    let profile: DoctorPublicResponse
+    let email: String
+    let phone: String
+    let joinDate: String?
+}
+
 struct DoctorPractice: Content {
     let name: String
     let address: String?
