@@ -12,6 +12,9 @@ struct DoctorController: RouteCollection {
         doctors.get(use: index)
             .openAPI(summary: "List all doctors (Public Safe Data)")
             
+        doctors.get("directory", use: directory)
+            .openAPI(summary: "List a page of doctors")
+
         // ==========================
         // 2. DOCTOR SELF-SERVICE (New!) ✅
         // ==========================
@@ -74,15 +77,76 @@ struct DoctorController: RouteCollection {
             let matchesSpecialty = specialty.map { doctor.specialty.caseInsensitiveCompare($0) == .orderedSame } ?? true
             return matchesSearch && matchesSpecialty && (!favoritesOnly || favoriteIds.contains(doctor.id!))
         }
-        guard !doctors.isEmpty else { return [] }
+        return try await responses(for: doctors, favorites: favoriteIds, on: req.db, now: .now)
+    }
+
+    @Sendable
+    func directory(req: Request) async throws -> DoctorDirectoryResponse {
+        let user = try req.auth.require(User.self)
+        let input = try req.query.decode(DoctorDirectoryQuery.self)
+        let page = input.page ?? 1
+        let limit = input.limit ?? 10
+        guard (1...10_000).contains(page), (1...100).contains(limit) else {
+            throw Abort(.badRequest, reason: "Invalid doctor pagination")
+        }
+
+        let favorites = try await DoctorFavorite.query(on: req.db)
+            .filter(\.$userId == user.requireID()).all()
+        let favoriteIDs = Set(favorites.map(\.doctorId))
+        let specialties = try await Doctor.query(on: req.db).unique().all(\.$specialty).sorted()
+        let query = Doctor.query(on: req.db)
+        if let search = input.q?.trimmingCharacters(in: .whitespacesAndNewlines), !search.isEmpty {
+            query.group(.or) { $0.filter(\.$name ~~ search).filter(\.$specialty ~~ search) }
+        }
+        if let specialty = input.specialty { query.filter(\.$specialty == specialty) }
+        if input.favorites == true {
+            guard !favoriteIDs.isEmpty else {
+                return DoctorDirectoryResponse(doctors: [], total: 0, specialties: specialties)
+            }
+            query.filter(\.$id ~~ Array(favoriteIDs))
+        }
 
         let now = Date()
+        let range = ((page - 1) * limit)..<(page * limit)
+        let ordered = query.copy().sort(\.$name).sort(\.$id)
+
+        if input.available == true {
+            // Exact next-slot filtering needs the schedule and occupancy rules for each candidate.
+            var total = 0
+            var offset = 0
+            var doctors: [DoctorPublicResponse] = []
+            let batchSize = 100
+            while true {
+                let batch = try await ordered.copy().range(offset..<(offset + batchSize)).all()
+                let matches = try await responses(for: batch, favorites: favoriteIDs, on: req.db, now: now)
+                    .filter { $0.nextAvailable != nil }
+                for match in matches {
+                    if range.contains(total) { doctors.append(match) }
+                    total += 1
+                }
+                if batch.count < batchSize { break }
+                offset += batchSize
+            }
+            return DoctorDirectoryResponse(doctors: doctors, total: total, specialties: specialties)
+        }
+
+        let total = try await query.count()
+        let rows = try await ordered.range(range).all()
+        let doctors = try await responses(for: rows, favorites: favoriteIDs, on: req.db, now: now)
+        return DoctorDirectoryResponse(doctors: doctors, total: total, specialties: specialties)
+    }
+
+    private func responses(
+        for doctors: [Doctor], favorites: Set<UUID>, on database: any Database, now: Date
+    ) async throws -> [DoctorPublicResponse] {
+        guard !doctors.isEmpty else { return [] }
+
         let calendar = ClinicTime.calendar
         let today = calendar.startOfDay(for: now)
         let days = (0..<14).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
         let doctorIds = try doctors.map { try $0.requireID() }
-        let schedules = try await Schedule.query(on: req.db).filter(\.$doctor.$id ~~ doctorIds).all()
-        let appointments = try await Appointment.query(on: req.db).filter(\.$doctor.$id ~~ doctorIds)
+        let schedules = try await Schedule.query(on: database).filter(\.$doctor.$id ~~ doctorIds).all()
+        let appointments = try await Appointment.query(on: database).filter(\.$doctor.$id ~~ doctorIds)
             .filter(\.$date >= ClinicTime.dayString(today)).filter(\.$date <= ClinicTime.dayString(days.last!))
             .filter(\.$status ~~ BookingSlots.occupyingStatuses).all()
         let schedulesByDoctor = Dictionary(grouping: schedules, by: { $0.$doctor.id })
@@ -94,7 +158,7 @@ struct DoctorController: RouteCollection {
                 BookingSlots.slots(on: day, schedules: schedulesByDoctor[id] ?? [], appointments: appointmentsByDoctor[id] ?? [], now: now)
                     .first(where: \.available)
             }.first
-            return DoctorPublicResponse(doctor, isFavorite: favoriteIds.contains(id), nextAvailable: next)
+            return DoctorPublicResponse(doctor, isFavorite: favorites.contains(id), nextAvailable: next)
         }
     }
 

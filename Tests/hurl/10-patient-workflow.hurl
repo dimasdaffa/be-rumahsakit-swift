@@ -173,6 +173,26 @@ jsonpath "$[0].id" == "{{doctor_id}}"
 jsonpath "$[0].isFavorite" == true
 jsonpath "$[0].nextAvailable.time" == "09:00"
 
+GET {{base_url}}/api/doctors/directory?page=1&limit=10&q={{run_id}}&specialty=Cardiology&favorites=true&available=true
+Authorization: Bearer {{patient_token}}
+HTTP 200
+[Asserts]
+jsonpath "$.total" == 1
+jsonpath "$.doctors" count == 1
+jsonpath "$.doctors[0].id" == "{{doctor_id}}"
+jsonpath "$.specialties" contains "Cardiology"
+
+GET {{base_url}}/api/doctors/directory?page=2&limit=10&q={{run_id}}&specialty=Cardiology&favorites=true&available=true
+Authorization: Bearer {{patient_token}}
+HTTP 200
+[Asserts]
+jsonpath "$.total" == 1
+jsonpath "$.doctors" count == 0
+
+GET {{base_url}}/api/doctors/directory?page=0
+Authorization: Bearer {{patient_token}}
+HTTP 400
+
 GET {{base_url}}/api/doctors/{{doctor_id}}
 Authorization: Bearer {{patient_token}}
 HTTP 200

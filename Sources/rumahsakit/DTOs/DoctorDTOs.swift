@@ -80,3 +80,17 @@ struct UpdateDoctorMyProfileRequest: Content {
     var avatarURL: String?
     var practice: DoctorPractice?
 }
+struct DoctorDirectoryQuery: Content {
+    var page: Int?
+    var limit: Int?
+    var q: String?
+    var specialty: String?
+    var favorites: Bool?
+    var available: Bool?
+}
+
+struct DoctorDirectoryResponse: Content {
+    let doctors: [DoctorPublicResponse]
+    let total: Int
+    let specialties: [String]
+}

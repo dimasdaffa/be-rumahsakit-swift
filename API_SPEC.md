@@ -58,6 +58,7 @@
 
 | Endpoint | Status | Access |
 | --- | --- | --- |
+| `GET /api/doctors/directory` | ✅ **Done** | Auth User (Pagination) |
 | `GET /api/doctors` | ✅ **Done** | Auth User (Safe DTO) |
 | `GET /api/doctors/me` | ✅ **Done** | Doctor |
 | `PUT /api/doctors/me` | ✅ **Done** | Doctor |
@@ -157,6 +158,7 @@ Bagian ini mengikuti route Vapor yang dipakai aplikasi pasien. Semua endpoint di
 | Layar | Kontrak |
 | --- | --- |
 | Doctor Search List | `GET /api/doctors?q=&specialty=&favorites=true`. Respons menambah `userId`, `avatarURL`, `reviewCount`, `totalPatients`, `practice`, `isFavorite` dan `nextAvailable` dalam 14 hari ke depan. `PUT`/`DELETE /api/doctors/:id/favorite` mengembalikan `204`. |
+| Our Specialists (iOS) | `GET /api/doctors/directory?page=1&limit=10&q=&specialty=&favorites=true&available=true`. Parameter opsional. Default halaman 1, 10 dokter per halaman. Batas `page` 1–10.000 dan `limit` 1–100. Respons `{doctors,total,specialties}` dengan total hasil setelah filter dan pilihan spesialisasi dari seluruh direktori. `available=true` mencari dokter dengan slot yang bisa dipesan dalam 14 hari. Urutan nama lalu ID. Halaman di luar hasil mengembalikan daftar kosong dengan total yang sama. |
 | Doctor Details | `GET /api/doctors/:id` memberi profil. `GET /api/schedules?doctorId=…` memberi jadwal mingguan. `GET /api/doctors/:id/availability?from=…&to=…` menerima rentang inklusif maksimal 31 hari dan memberi `{date,time,endTime,available}` untuk tiap slot 30 menit. Slot yang sudah lewat atau terisi mempunyai `available: false`. |
 | Appointment Details dan Make Appointment | `POST /api/appointments` dengan `{doctorId,date,time,reason,complaints?}`. Respons menambah `endTime`, `referenceNumber`, dokter, dan status `pending`. Header `Idempotency-Key` opsional. Retry dengan key yang sama untuk pasien dan dokter yang sama mengambil booking yang sudah tersimpan. Slot sudah terisi memberi `409`. |
 | Manage Appointment dan Patient Dashboard | `GET /api/appointments?status=…`, `GET /api/appointments/:id`, dan `PATCH /api/appointments/:id` dengan `{date,time}`. Jadwal baru mengembalikan status `pending`. Tab Upcoming/History memakai `date`, `time`, dan `status`. |
