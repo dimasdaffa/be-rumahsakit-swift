@@ -1,0 +1,72 @@
+name: Build and Deploy HA Cluster to Azure
+
+on:
+  push:
+    branches:
+      - master
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push linux/amd64 image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: ghcr.io/dimasdaffa/be-rumahsakit-swift:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    steps:
+      - name: Configure SSH Key
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.VM_SSH_KEY }}" > ~/.ssh/azure_vm_key.pem
+          chmod 600 ~/.ssh/azure_vm_key.pem
+
+      - name: Rolling Update VM 1 (Primary)
+        run: |
+          ssh -i ~/.ssh/azure_vm_key.pem -o StrictHostKeyChecking=no ${{ secrets.VM_USER }}@${{ secrets.VM1_HOST }} << 'EOF'
+            if [ -d ~/be-rumahsakit-swift ]; then
+              cd ~/be-rumahsakit-swift
+              git pull origin master
+              echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+              docker compose -f deploy/azure/docker-compose.primary.yml pull app-1
+              docker compose -f deploy/azure/docker-compose.primary.yml up -d
+            fi
+          EOF
+
+      - name: Rolling Update VM 2 (Secondary)
+        continue-on-error: true
+        run: |
+          ssh -i ~/.ssh/azure_vm_key.pem -o StrictHostKeyChecking=no ${{ secrets.VM_USER }}@${{ secrets.VM2_HOST }} << 'EOF'
+            if [ -d ~/be-rumahsakit-swift ]; then
+              cd ~/be-rumahsakit-swift
+              git pull origin master
+              echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+              docker compose -f deploy/azure/docker-compose.secondary.yml pull app-2
+              docker compose -f deploy/azure/docker-compose.secondary.yml up -d
+            fi
+          EOF

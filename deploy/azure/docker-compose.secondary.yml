@@ -1,0 +1,15 @@
+services:
+  app-2:
+    image: ghcr.io/dimasdaffa/be-rumahsakit-swift:latest
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      LOG_LEVEL: info
+      DATABASE_HOST: <IP_PRIVAT_VM1>
+      DATABASE_PORT: 3306
+      DATABASE_NAME: rumahsakit
+      DATABASE_USERNAME: root
+      DATABASE_PASSWORD: root
+      NODE_NAME: "vapor-node-2-azure"
+    command: ["serve", "--env", "production", "--hostname", "0.0.0.0", "--port", "8080"]
