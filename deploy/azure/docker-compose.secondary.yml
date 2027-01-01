@@ -12,4 +12,9 @@ services:
       DATABASE_USERNAME: root
       DATABASE_PASSWORD: root
       NODE_NAME: "vapor-node-2-azure"
+    volumes:
+      - uploads_data:/app/Public/uploads
     command: ["serve", "--env", "production", "--hostname", "0.0.0.0", "--port", "8080"]
+
+volumes:
+  uploads_data:

@@ -20,6 +20,8 @@ services:
       DATABASE_USERNAME: root
       DATABASE_PASSWORD: root
       NODE_NAME: "vapor-node-1-azure"
+    volumes:
+      - uploads_data:/app/Public/uploads
     depends_on:
       - db
     command: ["serve", "--env", "production", "--hostname", "0.0.0.0", "--port", "8080"]
@@ -68,3 +70,4 @@ services:
 volumes:
   mysql_data:
   grafana_data:
+  uploads_data:
