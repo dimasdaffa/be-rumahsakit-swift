@@ -46,6 +46,7 @@ struct UserResponse: Content {
     
     var avatarURL: String?
     var patientNumber: String?
+    var supportsPasswordChange: Bool
     var createdAt: Date?
     var updatedAt: Date?
     
@@ -56,6 +57,7 @@ struct UserResponse: Content {
         self.role = user.role.rawValue
         self.avatarURL = user.avatarURL
         self.patientNumber = user.role == .patient ? "PS-\(id.uuidString)" : nil
+        self.supportsPasswordChange = user.hasPassword ?? true
         self.phone = user.phone
         self.dateOfBirth = user.dateOfBirth
         self.gender = user.gender

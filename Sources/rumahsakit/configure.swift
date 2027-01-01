@@ -15,6 +15,7 @@ public func configure(_ app: Application) async throws {
     // 2. JWT
     let jwtSecret = Environment.get("JWT_SECRET") ?? "default-secret-change-in-production"
     app.jwt.signers.use(.hs256(key: jwtSecret))
+    app.jwt.apple.applicationIdentifier = Environment.get("APPLE_APP_ID") ?? "com.dimasdaffa.Hospitaly"
 
     // 3. INCREASE MAX BODY SIZE (for file uploads)
     app.routes.defaultMaxBodySize = "5mb"
@@ -54,6 +55,7 @@ public func configure(_ app: Application) async throws {
     app.migrations.add(CreatePatientDocuments())
     app.migrations.add(CreateLabResults())
     app.migrations.add(CreateMedicationIntakes())
+    app.migrations.add(AddAppleSignInFields())
     app.migrations.add(SeedAdminUser())
 
     // 6. FILE MIDDLEWARE (Serve files from /Public folder)

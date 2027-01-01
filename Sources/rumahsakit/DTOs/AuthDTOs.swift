@@ -15,6 +15,13 @@ struct LoginRequest: Content {
     var password: String
 }
 
+struct AppleSignInRequest: Content {
+    var identityToken: String
+    var nonce: String
+    var fullName: String?
+    var email: String?
+}
+
 // 3. What we return after successful Login
 struct LoginResponse: Content {
     var token: String
