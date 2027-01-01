@@ -55,8 +55,9 @@ jobs:
               cd ~/be-rumahsakit-swift
               git pull origin master
               echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
-              docker compose -f deploy/azure/docker-compose.primary.yml pull app-1
+              docker compose -f deploy/azure/docker-compose.primary.yml pull app-1 ai-ops
               docker compose -f deploy/azure/docker-compose.primary.yml up -d
+              docker compose -f deploy/azure/docker-compose.primary.yml restart nginx prometheus
             fi
           EOF
 
