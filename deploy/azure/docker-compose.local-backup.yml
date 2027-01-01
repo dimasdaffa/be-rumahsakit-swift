@@ -1,7 +1,6 @@
 services:
   app-3:
     image: ghcr.io/dimasdaffa/be-rumahsakit-swift:latest
-    platform: linux/amd64
     restart: unless-stopped
     ports:
       - "127.0.0.1:8083:8080"
