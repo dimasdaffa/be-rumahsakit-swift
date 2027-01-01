@@ -58,6 +58,8 @@ services:
   blackbox-exporter:
     image: prom/blackbox-exporter:latest
     restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - ../../blackbox.yml:/etc/blackbox_exporter/config.yml:ro
 

@@ -7,16 +7,28 @@ scrape_configs:
     params:
       module: [http_2xx]
     static_configs:
-      - targets:
-        - http://app-1:8080/health
-        - http://70.153.143.28:8080/health
-        - http://nginx:80/health
-        - http://ai-ops:8000/api/ai/health
-        - http://nginx:80/api/ai/health
+      - targets: ['http://nginx:80/health']
+        labels:
+          service: 'nginx-gateway'
+      - targets: ['http://app-1:8080/health']
+        labels:
+          service: 'vm1-primary'
+      - targets: ['http://70.153.143.28:8080/health']
+        labels:
+          service: 'vm2-secondary'
+      - targets: ['http://host.docker.internal:8083/health']
+        labels:
+          service: 'mac-local-backup'
+      - targets: ['http://ai-ops:8000/api/ai/health']
+        labels:
+          service: 'ai-ops-sidecar'
+      - targets: ['http://nginx:80/api/ai/health']
+        labels:
+          service: 'nginx-ai-route'
     relabel_configs:
       - source_labels: [__address__]
         target_label: __param_target
-      - source_labels: [__param_target]
+      - source_labels: [service]
         target_label: instance
       - target_label: __address__
         replacement: blackbox-exporter:9115
