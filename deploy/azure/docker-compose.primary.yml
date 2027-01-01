@@ -8,6 +8,7 @@ services:
       - ./nginx.conf:/etc/nginx/nginx.conf:ro
     depends_on:
       - app-1
+      - ai-ops
 
   app-1:
     image: ghcr.io/dimasdaffa/be-rumahsakit-swift:latest
@@ -25,6 +26,20 @@ services:
     depends_on:
       - db
     command: ["serve", "--env", "production", "--hostname", "0.0.0.0", "--port", "8080"]
+
+  ai-ops:
+    image: ghcr.io/dimasdaffa/hospitaly-ai:latest
+    restart: unless-stopped
+    env_file:
+      - path: /home/azureuser/.hospitaly-ai.env
+        required: false
+    environment:
+      VAPOR_API_BASE_URL: http://app-1:8080
+      ESCALATION_DB_PATH: /data/escalations.db
+    volumes:
+      - ai_ops_data:/data
+    depends_on:
+      - app-1
 
   db:
     image: mysql:8.0
@@ -71,3 +86,4 @@ volumes:
   mysql_data:
   grafana_data:
   uploads_data:
+  ai_ops_data:

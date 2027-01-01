@@ -11,6 +11,8 @@ scrape_configs:
         - http://app-1:8080/health
         - http://70.153.143.28:8080/health
         - http://nginx:80/health
+        - http://ai-ops:8000/api/ai/health
+        - http://nginx:80/api/ai/health
     relabel_configs:
       - source_labels: [__address__]
         target_label: __param_target
