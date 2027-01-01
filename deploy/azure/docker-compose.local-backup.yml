@@ -1,0 +1,20 @@
+services:
+  app-3:
+    image: ghcr.io/dimasdaffa/be-rumahsakit-swift:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8083:8080"
+    environment:
+      LOG_LEVEL: info
+      DATABASE_HOST: host.docker.internal
+      DATABASE_PORT: 3307
+      DATABASE_NAME: rumahsakit
+      DATABASE_USERNAME: root
+      DATABASE_PASSWORD: root
+      NODE_NAME: "vapor-node-3-mac-local"
+    volumes:
+      - uploads_data:/app/Public/uploads
+    command: ["serve", "--env", "production", "--hostname", "0.0.0.0", "--port", "8080"]
+
+volumes:
+  uploads_data:
