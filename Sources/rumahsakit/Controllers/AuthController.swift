@@ -1,3 +1,4 @@
+import Crypto
 import Fluent
 import JWT
 import Vapor
@@ -18,6 +19,12 @@ struct AuthController: RouteCollection {
             .openAPI(
                 summary: "Login user",
                 body: .type(LoginRequest.self)
+            )
+
+        auth.post("apple", use: signInWithApple)
+            .openAPI(
+                summary: "Sign in with Apple (Patient)",
+                body: .type(AppleSignInRequest.self)
             )
 
         // PROTECTED (Requires Token)
@@ -84,20 +91,103 @@ struct AuthController: RouteCollection {
         }
 
         // 3. Verify Password 🕵️‍♂️
+        guard user.hasPassword != false else {
+            throw Abort(.unauthorized, reason: "Invalid email or password")
+        }
         let isMatch = try Bcrypt.verify(input.password, created: user.passwordHash)
         if !isMatch {
             throw Abort(.unauthorized, reason: "Invalid email or password")
         }
 
         // 4. Generate JWT Token
-        let payload = UserPayload(
-            subject: .init(value: user.id!.uuidString),
-            expiration: .init(value: .init(timeIntervalSinceNow: 60 * 60 * 24)),  // 24 Hours
-            role: user.role.rawValue
-        )
+        let token = try signToken(for: user, on: req)
 
-        let token = try req.jwt.sign(payload)
+        return LoginResponse(token: token, user: user.toPublic())
+    }
 
+    // 🍎 SIGN IN WITH APPLE (Patient)
+    @Sendable
+    func signInWithApple(req: Request) async throws -> LoginResponse {
+        let input = try req.content.decode(AppleSignInRequest.self)
+        let identityToken = input.identityToken.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rawNonce = input.nonce.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !identityToken.isEmpty, !rawNonce.isEmpty else {
+            throw Abort(.badRequest, reason: "Missing Apple identity token or nonce.")
+        }
+
+        let appleToken: AppleIdentityToken
+        do {
+            appleToken = try await req.jwt.apple.verify(identityToken)
+        } catch {
+            throw Abort(.unauthorized, reason: "Invalid Apple identity token.")
+        }
+
+        let expectedNonce = SHA256.hash(data: Data(rawNonce.utf8))
+            .map { String(format: "%02x", $0) }
+            .joined()
+        guard appleToken.nonce == expectedNonce else {
+            throw Abort(.unauthorized, reason: "Invalid Apple sign-in nonce.")
+        }
+
+        let appleUserID = appleToken.subject.value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !appleUserID.isEmpty else {
+            throw Abort(.unauthorized, reason: "Invalid Apple user identifier.")
+        }
+
+        let tokenEmail = appleToken.email?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let inputEmail = input.email?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let email = (tokenEmail?.isEmpty == false ? tokenEmail : nil)
+            ?? (inputEmail?.isEmpty == false ? inputEmail : nil)
+        let trimmedName = input.fullName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fullName = trimmedName?.isEmpty == false ? trimmedName : nil
+
+        let user: User
+        if let existing = try await User.query(on: req.db)
+            .filter(\.$appleUserID == appleUserID)
+            .first()
+        {
+            guard existing.role == .patient else {
+                throw Abort(.forbidden, reason: "Sign in with Apple is only available for patient accounts.")
+            }
+            if let fullName, existing.name == "Patient" {
+                existing.name = fullName
+                try await existing.save(on: req.db)
+            }
+            user = existing
+        } else if let email,
+                  appleToken.emailVerified?.value == true,
+                  let existing = try await User.query(on: req.db)
+                      .filter(\.$email == email)
+                      .first()
+        {
+            guard existing.role == .patient else {
+                throw Abort(.forbidden, reason: "Sign in with Apple is only available for patient accounts.")
+            }
+            existing.appleUserID = appleUserID
+            try await existing.save(on: req.db)
+            user = existing
+        } else {
+            guard let email else {
+                throw Abort(.unprocessableEntity, reason: "Email is required on first Apple sign-in.")
+            }
+            let emailPrefix = email.split(separator: "@").first.map(String.init)
+            let displayName = fullName
+                ?? (emailPrefix?.isEmpty == false ? emailPrefix : nil)
+                ?? "Patient"
+            let randomHash = try Bcrypt.hash(UUID().uuidString + UUID().uuidString)
+            let newUser = User(
+                name: displayName,
+                email: email,
+                passwordHash: randomHash,
+                role: .patient
+            )
+            newUser.appleUserID = appleUserID
+            newUser.hasPassword = false
+            try await newUser.save(on: req.db)
+            user = newUser
+        }
+
+        let token = try signToken(for: user, on: req)
         return LoginResponse(token: token, user: user.toPublic())
     }
 
@@ -106,6 +196,9 @@ struct AuthController: RouteCollection {
     func changePassword(req: Request) async throws -> SuccessResponse {
         // 1. Authenticate
         let user = try req.auth.require(User.self)
+        guard user.hasPassword != false else {
+            throw Abort(.forbidden, reason: "Password changes are not available for Apple Sign-In accounts.")
+        }
         let input = try req.content.decode(ChangePasswordRequest.self)
 
         // 2. Verify Old Password
@@ -136,5 +229,14 @@ struct AuthController: RouteCollection {
         // Since we use stateless JWTs, we just return 200 OK.
         // The Client App MUST delete the token from its storage (Keychain/UserDefaults).
         return .ok
+    }
+
+    private func signToken(for user: User, on req: Request) throws -> String {
+        let payload = UserPayload(
+            subject: .init(value: user.id!.uuidString),
+            expiration: .init(value: .init(timeIntervalSinceNow: 60 * 60 * 24)),  // 24 Hours
+            role: user.role.rawValue
+        )
+        return try req.jwt.sign(payload)
     }
 }

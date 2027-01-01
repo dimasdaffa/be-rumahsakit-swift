@@ -60,6 +60,12 @@ final class User: Model, Content, @unchecked Sendable, Authenticatable {
     @OptionalField(key: "appointment_notifications")
     var appointmentNotifications: Bool?
 
+    @OptionalField(key: "apple_user_id")
+    var appleUserID: String?
+
+    @OptionalField(key: "has_password")
+    var hasPassword: Bool?
+
     func encode(to encoder: any Encoder) throws {
         try toPublic().encode(to: encoder)
     }
