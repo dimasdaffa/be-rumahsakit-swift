@@ -2,18 +2,17 @@
 
 # 📚 Complete API Specification - RS Permata Sehat
 
-> **Hospital Management System - Digital Control Schedule** > Last Updated: **February 8, 2026** (Final Release Candidate)
+> **Hospital Management System - Digital Control Schedule** · Last Updated: **January 2, 2027** (Active Demo / Portfolio Backend)
 
 ---
 
-## 🏆 Project Status Overview
+## Project Status Overview
 
-| Metric | Count | Status |
+| Metric | Status | Notes |
 | --- | --- | --- |
-| **Total Endpoints** | **65** | 🎯 Target |
-| **Implemented** | **62** | ✅ Functional |
-| **Pending** | **3** | ⚠️ External Dependency (Email) |
-| **Completion Rate** | **95%** | 🚀 **Production Ready** |
+| **Core REST API** | Active Demo | Patient, Doctor, and Admin endpoints live behind Nginx |
+| **AI Patient Ops Sidecar** | Live | `/api/ai/*` routed by Nginx to `hospitaly-ai` (`60s` timeout) |
+| **Password Recovery** | Pending | `POST /api/auth/forgot-password` requires SMTP/email integration |
 
 ---
 
@@ -25,6 +24,7 @@
 | --- | --- | --- |
 | `POST /api/auth/register` | ✅ **Done** | Public |
 | `POST /api/auth/login` | ✅ **Done** | Public |
+| `POST /api/auth/apple` | ✅ **Done** | Public (Apple identity token + SHA-256 nonce) |
 | `POST /api/auth/change-password` | ✅ **Done** | Auth User |
 | `POST /api/auth/logout` | ✅ **Done** | Auth User |
 | `POST /api/auth/forgot-password` | ⏳ Pending | Public (Needs Email Server) |
@@ -33,8 +33,10 @@
 
 | Endpoint | Status | Access |
 | --- | --- | --- |
-| `GET /api/users/me` | ✅ **Done** | Auth User |
+| `GET /api/users/me` | ✅ **Done** | Auth User (includes `supportsPasswordChange`) |
 | `PUT /api/users/me` | ✅ **Done** | Auth User |
+| `GET /api/users/me/notification-settings` | ✅ **Done** | Auth User |
+| `PUT /api/users/me/notification-settings` | ✅ **Done** | Auth User |
 | `GET /api/users` | ✅ **Done** | Admin |
 | `POST /api/users` | ✅ **Done** | Admin |
 | `DELETE /api/users/:id` | ✅ **Done** | Admin |
@@ -47,9 +49,12 @@
 | --- | --- | --- |
 | `GET /api/appointments` | ✅ **Done** | All (Scoped) |
 | `GET /api/appointments/today` | ✅ **Done** | Auth User (Scoped) |
-| `POST /api/appointments` | ✅ **Done** | All |
+| `POST /api/appointments` | ✅ **Done** | All (`Idempotency-Key` supported, `409` on slot conflict) |
 | `GET /api/appointments/:id` | ✅ **Done** | Owner/Admin |
-| `DELETE /api/appointments/:id` | ✅ **Done** | Owner/Admin (Cancel) |
+| `PATCH /api/appointments/:id` | ✅ **Done** | Patient reschedule (returns `pending`) |
+| `POST /api/appointments/:id/cancellation-requests` | ✅ **Done** | Patient (`cancellation_requested`) |
+| `PUT /api/appointments/:id/cancellation-requests` | ✅ **Done** | Admin (`{approved}`) |
+| `DELETE /api/appointments/:id` | ✅ **Done** | Owner/Admin (immediate delete) |
 | `PUT /api/appointments/:id/approve` | ✅ **Done** | Admin |
 | `PUT /api/appointments/:id/reject` | ✅ **Done** | Admin |
 | `PUT /api/appointments/:id/complete` | ✅ **Done** | Doctor |
@@ -58,8 +63,12 @@
 
 | Endpoint | Status | Access |
 | --- | --- | --- |
-| `GET /api/doctors/directory` | ✅ **Done** | Auth User (Pagination) |
+| `GET /api/doctors/directory` | ✅ **Done** | Auth User (Pagination & filters) |
 | `GET /api/doctors` | ✅ **Done** | Auth User (Safe DTO) |
+| `GET /api/doctors/:id` | ✅ **Done** | Auth User |
+| `GET /api/doctors/:id/availability` | ✅ **Done** | Auth User (`from`, `to`, max 31 days) |
+| `PUT /api/doctors/:id/favorite` | ✅ **Done** | Patient (`204`) |
+| `DELETE /api/doctors/:id/favorite` | ✅ **Done** | Patient (`204`) |
 | `GET /api/doctors/me` | ✅ **Done** | Doctor |
 | `PUT /api/doctors/me` | ✅ **Done** | Doctor |
 | `GET /api/doctors/:id/admin` | ✅ **Done** | Admin (profile and editable contact details) |
@@ -109,7 +118,8 @@
 
 | Endpoint | Status | Access |
 | --- | --- | --- |
-| `GET /api/messages` | ✅ **Done** | Auth User |
+| `GET /api/messages` | ✅ **Done** | Auth User (`peerId`, `limit`, `page`) |
+| `GET /api/messages/conversations` | ✅ **Done** | Auth User (Inbox & search `q`) |
 | `POST /api/messages` | ✅ **Done** | Auth User |
 | `PUT /api/messages/:id/read` | ✅ **Done** | Recipient |
 | `DELETE /api/messages/:id` | ✅ **Done** | Sender/Admin |
@@ -128,8 +138,14 @@
 | Endpoint | Status | Access |
 | --- | --- | --- |
 | `POST /api/upload` | ✅ **Done** | Auth User |
+| `GET /api/documents` / `history` / `:id/download` | ✅ **Done** | Patient/Staff (multipart upload, update, delete) |
+| `GET /api/lab-results` / `:id` / `:id/pdf` | ✅ **Done** | Patient/Staff |
+| `GET /api/notifications` & `PUT /api/notifications/:id/read` | ✅ **Done** | Patient |
+| `GET /api/care-plan` & `PUT /api/care-plan/:recordId/:medicationId/taken` | ✅ **Done** | Patient |
+| `GET /api/help-center` | ✅ **Done** | Auth User |
 | `GET /api/system-alerts` | ✅ **Done** | Admin |
 | `POST /api/system-alerts/:id/resolve` | ✅ **Done** | Admin |
+| `GET /api/ai/health` & `POST /api/ai/triage` | ✅ **Live (Sidecar)** | Routed by Nginx to `hospitaly-ai` (Bearer JWT passthrough) |
 
 ---
 
@@ -152,25 +168,27 @@
 * [ ] `POST /api/auth/forgot-password` (Pending: Requires SMTP/Email Service integration)
 
 ---
-## Kontrak aplikasi pasien iOS
+## iOS Patient App Contract
 
-Bagian ini mengikuti route Vapor yang dipakai aplikasi pasien. Semua endpoint di tabel berikut memerlukan `Authorization: Bearer <token>`. `POST /api/auth/login` dan `POST /api/auth/register` bersifat publik. Tanggal klinik memakai `YYYY-MM-DD` dan jam lokal memakai `HH:mm` di `Asia/Jakarta`. Timestamp JSON memakai ISO 8601. `practice.fee` adalah tarif dalam satuan penuh `practice.currency`, misalnya `125000` untuk IDR.
+This section mirrors the Vapor and Nginx-routed endpoints consumed by the Hospitaly iOS app. All endpoints below require `Authorization: Bearer <token>`, except `POST /api/auth/login`, `POST /api/auth/register`, `POST /api/auth/apple`, and health checks. Clinic dates use `YYYY-MM-DD` and local times use `HH:mm` in `Asia/Jakarta`. JSON timestamps use ISO 8601. `practice.fee` is stored in whole units of `practice.currency` (for example, `125000` for IDR).
 
-| Layar | Kontrak |
+| Screen / Flow | Contract |
 | --- | --- |
-| Doctor Search List | `GET /api/doctors?q=&specialty=&favorites=true`. Respons menambah `userId`, `avatarURL`, `reviewCount`, `totalPatients`, `practice`, `isFavorite` dan `nextAvailable` dalam 14 hari ke depan. `PUT`/`DELETE /api/doctors/:id/favorite` mengembalikan `204`. |
-| Our Specialists (iOS) | `GET /api/doctors/directory?page=1&limit=10&q=&specialty=&favorites=true&available=true`. Parameter opsional. Default halaman 1, 10 dokter per halaman. Batas `page` 1–10.000 dan `limit` 1–100. Respons `{doctors,total,specialties}` dengan total hasil setelah filter dan pilihan spesialisasi dari seluruh direktori. `available=true` mencari dokter dengan slot yang bisa dipesan dalam 14 hari. Urutan nama lalu ID. Halaman di luar hasil mengembalikan daftar kosong dengan total yang sama. |
-| Doctor Details | `GET /api/doctors/:id` memberi profil. `GET /api/schedules?doctorId=…` memberi jadwal mingguan. `GET /api/doctors/:id/availability?from=…&to=…` menerima rentang inklusif maksimal 31 hari dan memberi `{date,time,endTime,available}` untuk tiap slot 30 menit. Slot yang sudah lewat atau terisi mempunyai `available: false`. |
-| Appointment Details dan Make Appointment | `POST /api/appointments` dengan `{doctorId,date,time,reason,complaints?}`. Respons menambah `endTime`, `referenceNumber`, dokter, dan status `pending`. Header `Idempotency-Key` opsional. Retry dengan key yang sama untuk pasien dan dokter yang sama mengambil booking yang sudah tersimpan. Slot sudah terisi memberi `409`. |
-| Manage Appointment dan Patient Dashboard | `GET /api/appointments?status=…`, `GET /api/appointments/:id`, dan `PATCH /api/appointments/:id` dengan `{date,time}`. Jadwal baru mengembalikan status `pending`. Tab Upcoming/History memakai `date`, `time`, dan `status`. |
-| Cancel Appointment dan Cancellation Alert | `POST /api/appointments/:id/cancellation-requests` dengan `{reason,note?}` menghasilkan `cancellation_requested`. Admin memakai `PUT` pada path yang sama dengan `{approved}`. Persetujuan mengubah status menjadi `cancelled` dan slot kembali tersedia. Penolakan memulihkan status sebelumnya. `DELETE /api/appointments/:id` tetap tersedia untuk penghapusan langsung. |
-| Patient Dashboard dan Profile Notifications | `GET /api/notifications?unread=true`, `PUT /api/notifications/:id/read`, `GET`/`PUT /api/users/me/notification-settings` dengan `{appointmentUpdates}`. Approval booking dan hasil pembatalan membuat notifikasi dalam aplikasi. |
-| Medical Record List dan Diagnosis Details | `GET /api/medical-records?q=&type=diagnosis` atau `type=vaccination`. Detail `GET /api/medical-records/:id` memuat appointment dan dokter, severity, tag gejala, dan resep terstruktur kalau tersedia. `GET /api/medical-records/:id/documents` memberi lampiran. Gabungkan daftar rekam medis dengan daftar lab untuk All Records. |
-| Lab Result | `GET /api/lab-results`, `GET /api/lab-results/:id`, `GET /api/lab-results/:id/pdf`. Petugas menerbitkan via `POST /api/lab-results` dengan `{patientId,title,laboratory,collectedAt,panels,alert?,doctorNote?,pdfDocumentId?}`. Setiap panel menerima `{name,status?,summary?,measurements}` dan setiap hasil `{name,value,unit?,referenceRange?,status?}`. `pdfPath` muncul jika PDF klinis milik pasien ditautkan. |
-| Documents & BPJS dan Upload Docs | `GET /api/documents`, `GET /api/documents/history`, `POST /api/documents`, `PUT /api/documents/:id`, `DELETE /api/documents/:id`, dan `GET /api/documents/:id/download`. Buat dengan multipart `name`, `category`, `file`, `cardNumber?`. Update boleh JSON bila hanya mengubah metadata, atau multipart bila mengganti file. Kategori `bpjs`, `insurance`, `familyCard`, `idCard`, `other`. File pasien PDF/JPEG/PNG hingga 5 MiB. Petugas bisa mengirim `category=clinicalAttachment` dengan `patientId` dan `medicalRecordId?`. Lampiran klinis juga menerima DOCX. Unduhan memerlukan JWT. |
-| Health Tracker dan Log Vitals | `GET /api/health-updates?from=&to=&metric=&limit=&page=`, `GET /api/health-updates/:id`, `POST /api/health-updates` dengan `date`, `measuredAt?`, dan satu atau beberapa pengukuran. Filter `metric` menerima `bloodPressure`, `heartRate`, `weight`. Grafik dan statistik bisa dihitung dari histori, dengan fallback dari `measuredAt` ke `createdAt` untuk entri lama. |
-| Today’s Care Plan | `GET /api/care-plan?date=…`, `PUT /api/care-plan/:recordId/:medicationId/taken` dengan `{date,time}`. Petugas mengisi `medications` saat membuat atau memperbarui rekam medis. Setiap obat memakai `{id,name,dose,category?,instructions?,startsOn,endsOn,times}`. |
-| Message Doctor dan Quick Access | `GET /api/messages/conversations?q=…` memberi `latestMessage` dan `unreadCount`. Detail thread memakai `GET /api/messages?peerId=…&limit=…&page=…`. `POST /api/messages` menerima `{receiverId,content}`. Isi `receiverId` dengan `userId` dari profil dokter. `PUT /api/messages/:id/read` menandai pesan masuk. |
-| Profile Screen | `GET`/`PUT /api/users/me` memuat biodata dan `avatarURL`. `patientNumber` menggunakan UUID akun dengan prefiks `PS-`. `GET /api/help-center` memberi topik bantuan. Ganti password dan logout memakai route auth yang sudah ada. |
+| Auth & Sign in with Apple | `POST /api/auth/login` (email/password) and `POST /api/auth/apple` (identity token, SHA-256 nonce, optional name) return a 24h JWT. `GET /api/users/me` includes `supportsPasswordChange` so Apple-only accounts hide password change. |
+| Doctor Search List | `GET /api/doctors?q=&specialty=&favorites=true`. Returns `userId`, `avatarURL`, `reviewCount`, `totalPatients`, `practice`, `isFavorite`, and `nextAvailable` within 14 days. `PUT`/`DELETE /api/doctors/:id/favorite` return `204`. |
+| Our Specialists (iOS) | `GET /api/doctors/directory?page=1&limit=10&q=&specialty=&favorites=true&available=true`. Defaults: page `1`, limit `10` (bounds: page `1–10,000`, limit `1–100`). Returns `{doctors,total,specialties}` with directory-wide specialty options. Ordered by name then ID. |
+| Doctor Details | `GET /api/doctors/:id` returns profile. `GET /api/schedules?doctorId=…` returns weekly hours. `GET /api/doctors/:id/availability?from=…&to=…` accepts up to 31 inclusive days and returns `{date,time,endTime,available}` per 30-min slot. |
+| Booking & Confirmation | `POST /api/appointments` with `{doctorId,date,time,reason,complaints?}`. Returns `endTime`, `referenceNumber`, doctor, and `pending` status. Optional `Idempotency-Key` header prevents duplicate bookings on retry. Occupied slots return `409`. |
+| Manage Appointment & Home | `GET /api/appointments?status=…`, `GET /api/appointments/:id`, and `PATCH /api/appointments/:id` with `{date,time}` (resets status to `pending`). Upcoming/History tabs use `date`, `time`, and `status`. |
+| Cancel Appointment | `POST /api/appointments/:id/cancellation-requests` with `{reason,note?}` sets `cancellation_requested`. Admin reviews via `PUT` with `{approved}` (`cancelled` releases slot; decline restores prior status). `DELETE /api/appointments/:id` performs immediate deletion. |
+| Notifications & Settings | `GET /api/notifications?unread=true`, `PUT /api/notifications/:id/read`, `GET`/`PUT /api/users/me/notification-settings` (`{appointmentUpdates}`). |
+| Medical Records & Diagnosis | `GET /api/medical-records?q=&type=diagnosis|vaccination`. `GET /api/medical-records/:id` includes appointment, doctor, severity, symptoms, and structured medications. `GET /api/medical-records/:id/documents` lists clinical attachments. |
+| Lab Results | `GET /api/lab-results`, `GET /api/lab-results/:id`, `GET /api/lab-results/:id/pdf` (requires JWT when linked to a clinical PDF). |
+| Documents & BPJS | `GET /api/documents`, `GET /api/documents/history`, `POST /api/documents` (multipart `name`, `category`, `file`, `cardNumber?`), `PUT /api/documents/:id` (JSON metadata or multipart replacement), `DELETE /api/documents/:id` (`204`), `GET /api/documents/:id/download`. Patient uploads accept PDF/JPEG/PNG up to 5 MiB. |
+| Health Tracker | `GET /api/health-updates?from=&to=&metric=&limit=&page=`, `GET /api/health-updates/:id`, `POST /api/health-updates` (`date`, `measuredAt?`, `bloodPressure`, `heartRate`, or `weight`). |
+| Today’s Care Plan | `GET /api/care-plan?date=…`, `PUT /api/care-plan/:recordId/:medicationId/taken` with `{date,time}`. |
+| Messages | `GET /api/messages/conversations?q=…`, `GET /api/messages?peerId=…&limit=…&page=…`, `POST /api/messages` (`{receiverId,content}` where `receiverId` is `Doctor.userId`), `PUT /api/messages/:id/read`. |
+| Profile | `GET`/`PUT /api/users/me` (`avatarURL`, `patientNumber` prefixed with `PS-`), `GET /api/help-center`. |
+| Care Assistant (AI Sidecar) | `GET /api/ai/health` and `POST /api/ai/triage` (routed by Nginx to `hospitaly-ai` with `60s` timeout and Bearer JWT passthrough). Request: `{message, conversation_id?, history?}`. Response includes `triage_level`, hydrated `recommended_doctors`, `citations`, optional verified `booking_draft` (`Cash at Hospital` + `idempotency_key`), and optional verified `cancellation_draft`. Confirmed writes execute directly from iOS against Vapor (`POST /api/appointments` and `POST /api/appointments/:id/cancellation-requests`). |
 
-Untuk database existing, jalankan `swift run rumahsakit migrate --yes` sekali sebelum menaikkan replika yang memakai kolom baru. Pada Docker Compose, jalankan migrasi satu kali dengan `docker compose run --rm app-1 migrate --env production --yes` setelah MySQL siap. Workflow untuk demo memakai notifikasi dalam aplikasi dan PDF yang diunggah petugas.
+For existing databases, run `swift run rumahsakit migrate --yes` once before starting updated replicas. Under Docker Compose, run `docker compose run --rm app-1 migrate --env production --yes` after MySQL is healthy.
